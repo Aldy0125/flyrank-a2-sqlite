@@ -1,92 +1,53 @@
+# BE-08 — Pembuatan laporan penjualan PDF
 
-@'
-# BE-08: PDF Report Generator
+Aplikasi Python mengambil 200 pesanan simulasi dari SQLite untuk enam produk. Setiap pesanan mencatat pengenal, pelanggan, produk, nilai transaksi, dan tanggal. FastAPI menerima permintaan laporan, lalu Playwright dan Chromium mengubah halaman HTML menjadi PDF di latar belakang.
 
-A Python backend application that queries sales data from SQLite, aggregates the results, generates PDF reports from HTML using Playwright and Chromium, and serves reports through a FastAPI API.
+![Halaman pertama laporan penjualan](docs/pdf-report-page1.png)
 
-## Features
+## Persiapan
 
-- SQLite database containing 200 synthetic sales orders.
-- SQL aggregation for total orders and total revenue.
-- Top five products ranked by revenue.
-- Daily order counts over the latest seven-day reporting window.
-- HTML-to-PDF rendering with Playwright and Chromium.
-- PDF storage on disk with download endpoints.
-- FastAPI background tasks for report generation.
-- Report status tracking through a metadata endpoint.
-- Daily report reuse to avoid unnecessary duplicate generation.
-- Optional forced report generation using `{"force": true}`.
-- PDF preview screenshot included in the repository.
-
-## Tech Stack
-
-- Python
-- FastAPI
-- SQLite
-- Playwright
-- Chromium
-- Uvicorn
-
-## Dataset
-
-The application uses a synthetic shop dataset with 200 orders across six products.
-
-Each order contains an ID, customer, product, amount, and creation date.
-
-The database and generated PDF files are local runtime artifacts. They should not be committed to Git.
-
-## Setup and Run
-
-Open PowerShell in the `pdf-report-generator` directory.
-
-Create and activate a virtual environment:
+Buka PowerShell di folder `pdf-report-generator`. Buat lingkungan virtual dan pasang pustaka beserta Chromium.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install dependencies and Chromium:
-
 ```powershell
 python -m pip install -r requirements.txt
 playwright install chromium
 ```
 
-Initialize the sample dataset:
+Siapkan data contoh, lalu jalankan API melalui Uvicorn.
 
 ```powershell
 python seed.py
 ```
 
-Start the API:
-
 ```powershell
 uvicorn main:app --reload --port 8000
 ```
 
-### Health Check
+Periksa `GET /health` dan bandingkan dengan respons yang diharapkan.
 
 ```powershell
 curl.exe -i http://127.0.0.1:8000/health
 ```
 
-Expected response:
-
 ```json
 {"status":"ok"}
 ```
 
-## SQL Aggregation
+## Perhitungan dengan SQL
 
-### 1. Total Orders
+### Jumlah pesanan
 
 ```sql
 SELECT COUNT(*) AS total_orders
 FROM orders;
 ```
 
-### 2. Total Revenue
+### Total pendapatan
 
 ```sql
 SELECT ROUND(
@@ -96,7 +57,7 @@ SELECT ROUND(
 FROM orders;
 ```
 
-### 3. Top Five Products by Revenue
+### Lima produk dengan pendapatan tertinggi
 
 ```sql
 SELECT
@@ -108,9 +69,9 @@ ORDER BY revenue DESC, product ASC
 LIMIT 5;
 ```
 
-### 4. Orders per Day
+### Jumlah pesanan harian
 
-The application calculates the seven-day reporting window in Python and passes the date boundaries as SQL parameters.
+Python menghitung batas tujuh hari terakhir dan mengirimkannya sebagai parameter SQL. Hari tanpa pesanan tetap ditampilkan dengan nilai nol.
 
 ```sql
 SELECT
@@ -122,24 +83,15 @@ GROUP BY date(created_at)
 ORDER BY day ASC;
 ```
 
-Dates without orders are included with a count of zero.
+## Membuat dan mengunduh laporan
 
-## API Endpoints
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/health` | Check API health |
-| POST | `/reports` | Create or reuse a report |
-| GET | `/reports/{id}` | Retrieve report metadata and status |
-| GET | `/reports/{id}/file` | Download the generated PDF |
-
-## Generate a Report
+### 1. Ajukan laporan melalui `POST /reports`
 
 ```powershell
 curl.exe -i -X POST http://127.0.0.1:8000/reports
 ```
 
-When a new report is scheduled for generation, the API returns HTTP `202 Accepted` with a response similar to:
+Untuk laporan baru, API mengembalikan HTTP `202 Accepted` beserta nomor laporan sebelum PDF selesai dibuat. Nomor bergantung pada isi basis data.
 
 ```json
 {
@@ -150,43 +102,29 @@ When a new report is scheduled for generation, the API returns HTTP `202 Accepte
 }
 ```
 
-The ID depends on the current database state.
-
-The API schedules report generation through FastAPI background tasks. The client receives a report ID without waiting for the PDF rendering operation to finish.
-
-## Check Report Status
-
-Use the ID returned by the creation endpoint:
+### 2. Periksa status melalui `GET /reports/{id}`
 
 ```powershell
 curl.exe -i http://127.0.0.1:8000/reports/3
 ```
 
-A newly scheduled report can initially have status `queued`. Poll the status endpoint until the report reaches `completed` before downloading the file.
+Jika status masih `queued`, ulangi pemeriksaan sampai `completed`. Respons lengkap memuat nomor laporan, waktu pembuatan dan penyelesaian, status, serta tautan unduh.
 
-The completed response includes the report ID, creation timestamp, completion timestamp, status, and download link, as implemented by the API.
+### 3. Unduh melalui `GET /reports/{id}/file`
 
-## Download a Report
-
-Replace `3` with the report ID returned by the API:
+Ganti angka `3` dengan nomor laporan dari API, lalu buka hasil unduhan.
 
 ```powershell
 curl.exe -f -o verify-report.pdf http://127.0.0.1:8000/reports/3/file
 ```
 
-Open the downloaded file:
-
 ```powershell
 Start-Process .\verify-report.pdf
 ```
 
-Download the report only after its status is `completed`.
+### 4. Buat ulang jika diperlukan
 
-## Force a New Report
-
-By default, the API reuses an existing valid report for the current day.
-
-To request a new report regardless of the daily reuse check:
+Secara bawaan, aplikasi memakai kembali laporan hari ini yang masih valid. Kirim `{"force": true}` untuk membuat laporan baru.
 
 ```powershell
 curl.exe -i -X POST `
@@ -195,71 +133,21 @@ curl.exe -i -X POST `
   http://127.0.0.1:8000/reports
 ```
 
-A new generation request returns HTTP `202 Accepted`.
+## Hasil pemeriksaan lokal
 
-## Error Handling
+Saat pengembangan, pemeriksaan layanan menghasilkan HTTP 200. Laporan baru diterima dengan HTTP 202, berubah dari `queued` menjadi `completed`, lalu berhasil diunduh sebagai `application/pdf`. Pemakaian ulang dan pembuatan paksa berhasil diuji. Nomor yang tidak dikenal menghasilkan HTTP 404. Unduhan juga gagal jika berkas PDF hilang.
 
-Requesting an unknown report ID returns HTTP `404 Not Found`.
-
-The download endpoint also returns an error when the report record or its PDF file does not exist.
-
-## Background Job Design
-
-Report generation runs through FastAPI background tasks. This allows the API to return a report ID and status endpoint before PDF rendering finishes.
-
-The client can check progress through `GET /reports/{id}` and download the PDF when the report reaches `completed`.
-
-FastAPI background tasks run within the application process. They do not provide a durable job queue, and pending work is not guaranteed to survive a process crash or restart.
-
-A persistent job queue and recovery mechanism would be appropriate future improvements if the assignment requires stronger job durability.
-
-## Verification Results
-
-The following behaviors were verified locally during development:
-
-- `GET /health` returned HTTP `200 OK`.
-- `POST /reports` returned HTTP `202 Accepted` for a new report.
-- A new report initially returned status `queued`.
-- `GET /reports/3` subsequently returned status `completed`.
-- The completed report was downloaded successfully.
-- The PDF download endpoint returned `application/pdf`.
-- Repeated report requests reused an existing valid daily report.
-- Using `{"force": true}` created a new report.
-- An unknown report ID returned HTTP `404 Not Found`.
-- Four report aggregation unit tests passed.
-
-These results describe the local tests performed during development. They do not establish persistence across application restarts or scheduled report generation.
-
-## PDF Report Preview
-
-The following image shows the first page of the generated PDF report.
-
-![PDF report screenshot](docs/pdf-report-page1.png)
-
-## Testing
-
-Run the aggregation unit tests from the `pdf-report-generator` directory:
+Empat uji perhitungan SQL di atas lulus. Jalankan ulang uji unit dan pemeriksaan sintaks dari folder proyek.
 
 ```powershell
 python -m unittest -v test_report_data.py
 ```
 
-Run a Python syntax check:
-
 ```powershell
 python -m compileall main.py report_data.py report_renderer.py
 ```
 
-The unit tests cover:
-
-- Total order calculation.
-- Total revenue calculation.
-- Top five products by revenue.
-- Daily order counts across the seven-day reporting window.
-
-All tests should pass before submitting the assignment.
-
-## Project Structure
+## Struktur proyek
 
 ```text
 pdf-report-generator/
@@ -276,16 +164,8 @@ pdf-report-generator/
 └── README.md
 ```
 
-The `report.db` database and generated PDF files are local artifacts and should not be committed to Git. The screenshot under `docs/` is documentation and should be committed.
+Simpan `report.db` dan PDF hasil pembuatan di komputer lokal. Gambar pratinjau di `docs/` disertakan sebagai dokumentasi.
 
-## Future Improvements
+## Batas penerapan
 
-Potential extensions include:
-
-- Persistent background job processing.
-- Job recovery after application restarts.
-- Scheduled report generation.
-- Email delivery of report links.
-- Improved report monitoring and failure recovery.
-
-Scheduled generation and durable job processing are separate capabilities from the background tasks implemented in this version.
+Tugas berjalan di dalam proses FastAPI. Jika aplikasi berhenti, tugas yang belum selesai bisa hilang. Antrean persisten, pemulihan setelah aplikasi dimulai ulang, penjadwalan, pengiriman tautan melalui surel, dan pemantauan kegagalan masih menjadi rencana pengembangan.
