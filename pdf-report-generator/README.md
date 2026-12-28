@@ -137,7 +137,7 @@ curl.exe -i -X POST `
 
 Saat pengembangan, pemeriksaan layanan menghasilkan HTTP 200. Laporan baru diterima dengan HTTP 202, berubah dari `queued` menjadi `completed`, lalu berhasil diunduh sebagai `application/pdf`. Pemakaian ulang dan pembuatan paksa berhasil diuji. Nomor yang tidak dikenal menghasilkan HTTP 404. Unduhan juga gagal jika berkas PDF hilang.
 
-Empat uji perhitungan SQL di atas lulus. Jalankan ulang uji unit dan pemeriksaan sintaks dari folder proyek.
+Seluruh kueri laporan dijalankan dalam satu transaksi baca SQLite agar ringkasan dan tabel pesanan berasal dari snapshot yang sama, termasuk jika data berubah saat laporan dibuat. Jalankan uji perhitungan dan konkurensi serta pemeriksaan sintaks dari folder proyek.
 
 ```powershell
 python -m unittest -v test_report_data.py

@@ -15,6 +15,8 @@ def get_report_data():
     # Pastikan koneksi SQLite ditutup setelah query selesai
     with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.row_factory = sqlite3.Row
+        # Hold one read snapshot across all SELECTs, even if a writer commits.
+        conn.execute("BEGIN")
 
         # 1. Total seluruh pesanan
         total_orders = conn.execute("""

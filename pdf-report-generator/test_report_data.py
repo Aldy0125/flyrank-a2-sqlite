@@ -73,6 +73,45 @@ class TestReportData(unittest.TestCase):
         self.db_patch.stop()
         self.temp_dir.cleanup()
 
+    def test_concurrent_insert_does_not_mix_report_snapshots(self):
+        """A writer may commit between queries while a WAL reader is active."""
+        connect = sqlite3.connect
+        with closing(connect(self.db_path)) as writer:
+            writer.execute("PRAGMA journal_mode=WAL")
+            writer.commit()
+            inserted = []
+
+            def open_reader(*args, **kwargs):
+                reader = connect(*args, **kwargs)
+
+                def on_query(sql):
+                    if "COALESCE(SUM(amount)" in sql and not inserted:
+                        writer.execute(
+                            "INSERT INTO orders (customer, product, amount, created_at) "
+                            "VALUES (?, ?, ?, ?)",
+                            ("New", "Product Z", 999, date.today().isoformat()),
+                        )
+                        writer.commit()
+                        inserted.append(True)
+
+                reader.set_trace_callback(on_query)
+                return reader
+
+            with patch.object(report_data.sqlite3, "connect", side_effect=open_reader):
+                report = report_data.get_report_data()
+
+            self.assertTrue(inserted)
+            self.assertEqual(report["total_orders"], 8)
+            self.assertEqual(len(report["all_orders"]), 8)
+            self.assertAlmostEqual(report["total_revenue"], 1050.0, places=2)
+            self.assertNotIn("Product Z", [row["product"] for row in report["top_products"]])
+            self.assertEqual(report["orders_per_day"][-1]["orders"], 1)
+
+        # A new report must see the now-committed order.
+        subsequent = report_data.get_report_data()
+        self.assertEqual(subsequent["total_orders"], 9)
+        self.assertAlmostEqual(subsequent["total_revenue"], 2049.0, places=2)
+
     def test_total_orders(self):
         report = report_data.get_report_data()
 
