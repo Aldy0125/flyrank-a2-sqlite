@@ -124,7 +124,7 @@ Start-Process .\verify-report.pdf
 
 ### 4. Buat ulang jika diperlukan
 
-Secara bawaan, aplikasi memakai kembali laporan hari ini yang masih valid. Kirim `{"force": true}` untuk membuat laporan baru.
+Secara bawaan, aplikasi memakai kembali laporan hari ini yang masih valid. Berkas selesai harus berada di folder laporan, berekstensi PDF dan memiliki awalan `%PDF-`. Pemeriksaan awal ini tidak menjamin seluruh isi PDF bebas kerusakan. Kirim `{"force": true}` untuk membuat laporan baru.
 
 ```powershell
 curl.exe -i -X POST `
@@ -137,10 +137,11 @@ curl.exe -i -X POST `
 
 Saat pengembangan, pemeriksaan layanan menghasilkan HTTP 200. Laporan baru diterima dengan HTTP 202, berubah dari `queued` menjadi `completed`, lalu berhasil diunduh sebagai `application/pdf`. Pemakaian ulang dan pembuatan paksa berhasil diuji. Nomor yang tidak dikenal menghasilkan HTTP 404. Unduhan juga gagal jika berkas PDF hilang.
 
-Seluruh kueri laporan dijalankan dalam satu transaksi baca SQLite agar ringkasan dan tabel pesanan berasal dari snapshot yang sama, termasuk jika data berubah saat laporan dibuat. Jalankan uji perhitungan dan konkurensi serta pemeriksaan sintaks dari folder proyek.
+Seluruh kueri laporan dijalankan dalam satu transaksi baca SQLite agar ringkasan dan tabel pesanan berasal dari snapshot yang sama, termasuk jika data berubah saat laporan dibuat. Jalankan uji perhitungan, konkurensi, dan validasi berkas serta pemeriksaan sintaks dari folder proyek. Uji API memakai basis data sementara, klien HTTP dalam proses, dan renderer simulasi sehingga Chromium dan layanan eksternal tidak dijalankan.
 
 ```powershell
-python -m unittest -v test_report_data.py
+python -m pip install -r requirements.txt httpx2==2.18.2
+python -m unittest -v test_report_data.py test_report_files.py
 ```
 
 ```powershell

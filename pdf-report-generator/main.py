@@ -87,7 +87,7 @@ init_reports_table()
 
 
 def safe_report_path(raw_path):
-    """Only accept PDF paths inside the reports directory."""
+    """Return an existing file inside reports with a PDF suffix and header."""
 
     if not raw_path:
         return None
@@ -95,6 +95,11 @@ def safe_report_path(raw_path):
     try:
         candidate = Path(raw_path).resolve()
         candidate.relative_to(REPORTS_DIR.resolve())
+        if candidate.suffix.lower() != ".pdf" or not candidate.is_file():
+            return None
+        with candidate.open("rb") as artifact:
+            if artifact.read(5) != b"%PDF-":
+                return None
         return candidate
     except (OSError, ValueError, RuntimeError):
         return None
@@ -118,7 +123,7 @@ def find_reusable_report(conn, today):
         if report["status"] == "completed":
             report_path = safe_report_path(report["path"])
 
-            if report_path is not None and report_path.is_file():
+            if report_path is not None:
                 return report
 
     return None
@@ -161,12 +166,7 @@ def generate_report_job(report_id: int):
         # Validate the generated artifact.
         if safe_report_path(str(generated_path)) is None:
             raise ValueError(
-                "Generated PDF is outside the reports directory."
-            )
-
-        if not generated_path.is_file():
-            raise FileNotFoundError(
-                "The generated PDF file does not exist."
+                "Generated file is not a readable PDF in the reports directory."
             )
 
         completed_at = datetime.now().isoformat(
@@ -386,7 +386,7 @@ def download_report(report_id: int):
 
     report_path = safe_report_path(report["path"])
 
-    if report_path is None or not report_path.is_file():
+    if report_path is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Report file not found.",
