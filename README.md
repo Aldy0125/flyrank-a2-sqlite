@@ -116,7 +116,7 @@ flyrank-a2-sqlite/
 └── sql-query-result.png
 ```
 
-Aplikasi membuat basis data SQLite secara lokal. Simpan berkas basis data dan nilai rahasia di luar Git.
+Aplikasi membuat basis data SQLite secara lokal. Tiga tugas contoh hanya ditambahkan saat tabel tugas pertama kali dibuat. Jika semua tugas dihapus, daftar tetap kosong setelah aplikasi dijalankan ulang. Simpan berkas basis data dan nilai rahasia di luar Git.
 
 ## Bukti pengujian SQLite
 

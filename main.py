@@ -102,32 +102,35 @@ def get_connection():
 
 def init_db():
     with get_connection() as conn:
-        # Create table if it does not exist.
+        # Serialize concurrent initializers and keep table creation and
+        # initial example rows in one transaction.
+        conn.execute("BEGIN IMMEDIATE")
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tasks'"
+        ).fetchone()
+        if exists is not None:
+            return
+
         conn.execute("""
-            CREATE TABLE IF NOT EXISTS tasks (
+            CREATE TABLE tasks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,
                 done BOOLEAN NOT NULL DEFAULT 0
             )
         """)
 
-        # Insert example tasks only when the table is empty.
-        total = conn.execute(
-            "SELECT COUNT(*) FROM tasks"
-        ).fetchone()[0]
-
-        if total == 0:
-            conn.executemany(
-                """
-                INSERT INTO tasks (title, done)
-                VALUES (?, ?)
-                """,
-                [
-                    ("Belajar Python", 0),
-                    ("Belajar FastAPI", 0),
-                    ("Belajar SQLite", 0),
-                ],
-            )
+        # Seed only on first creation; an existing empty table is valid.
+        conn.executemany(
+            """
+            INSERT INTO tasks (title, done)
+            VALUES (?, ?)
+            """,
+            [
+                ("Belajar Python", 0),
+                ("Belajar FastAPI", 0),
+                ("Belajar SQLite", 0),
+            ],
+        )
 
 
 def serialize_task(row):
