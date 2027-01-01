@@ -110,10 +110,10 @@ def call_model(prompt: str, text: str) -> str:
                     timeout=10.0,
                 )
 
-                content = response.choices[0].message.content
-                if not content:
-                    raise ValueError("The model returned empty content.")
-
+                content = (
+                    response.choices[0].message.content
+                    if response.choices else None
+                )
                 break
 
             except (
@@ -137,6 +137,8 @@ def call_model(prompt: str, text: str) -> str:
             raise RuntimeError("AI request failed.") from last_error
 
         try:
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("The model returned empty or non-text content.")
             parsed = json.loads(content)
             validated = ClassificationResult.model_validate(parsed)
             return validated.model_dump_json()
@@ -147,17 +149,18 @@ def call_model(prompt: str, text: str) -> str:
                     "Model output remained invalid after one repair attempt."
                 ) from error
 
-            messages.extend([
-                {"role": "assistant", "content": content},
-                {
-                    "role": "user",
-                    "content": (
-                        "Your previous response failed JSON/schema validation. "
-                        "Return a corrected JSON object with exactly the "
-                        "required fields. Do not add Markdown or commentary."
-                    ),
-                },
-            ])
+            # Keep malformed text for correction, but do not send an empty
+            # or null assistant message to an OpenAI-compatible provider.
+            if isinstance(content, str) and content.strip():
+                messages.append({"role": "assistant", "content": content})
+            messages.append({
+                "role": "user",
+                "content": (
+                    "Your previous response failed JSON/schema validation. "
+                    "Return a corrected JSON object with exactly the "
+                    "required fields. Do not add Markdown or commentary."
+                ),
+            })
 
     raise RuntimeError("Unable to obtain a valid classification.")
 
