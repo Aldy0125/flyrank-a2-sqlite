@@ -2,8 +2,9 @@
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Path as APIPath, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, field_validator
@@ -15,6 +16,8 @@ from ai_routes import router as ai_router
 # ==========================================
 
 DB_PATH = Path(__file__).with_name("tasks.db")
+# SQLite INTEGER PRIMARY KEY uses signed 64-bit integers; generated IDs are positive.
+TaskId = Annotated[int, APIPath(ge=1, le=2**63 - 1)]
 
 app = FastAPI(
     title="FlyRank Task API",
@@ -177,7 +180,7 @@ def get_tasks():
 # ==========================================
 
 @app.get("/tasks/{task_id}")
-def get_task(task_id: int):
+def get_task(task_id: TaskId):
     with get_connection() as conn:
         row = conn.execute(
             """
@@ -233,7 +236,7 @@ def create_task(task: TaskCreate):
 # ==========================================
 
 @app.put("/tasks/{task_id}")
-def update_task(task_id: int, task: TaskUpdate):
+def update_task(task_id: TaskId, task: TaskUpdate):
     with get_connection() as conn:
         cursor = conn.execute(
             """
@@ -265,7 +268,7 @@ def update_task(task_id: int, task: TaskUpdate):
 # ==========================================
 
 @app.delete("/tasks/{task_id}", status_code=204)
-def delete_task(task_id: int):
+def delete_task(task_id: TaskId):
     with get_connection() as conn:
         cursor = conn.execute(
             "DELETE FROM tasks WHERE id = ?",

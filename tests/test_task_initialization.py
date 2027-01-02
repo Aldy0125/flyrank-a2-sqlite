@@ -68,3 +68,33 @@ class TaskInitializationTests(unittest.TestCase):
                 future.result(timeout=10)
 
         self.assertEqual(len(self.client.get("/tasks").json()), 3)
+
+    def test_invalid_task_ids_return_400_without_touching_sqlite(self):
+        main.init_db()
+        before = self.client.get("/tasks").json()
+        with TestClient(main.app, raise_server_exceptions=False) as client:
+            for task_id in ("0", "-1", str(2**63), str(-2**63 - 1), "not-an-id"):
+                url = f"/tasks/{task_id}"
+                for method in ("GET", "PUT", "DELETE"):
+                    with self.subTest(task_id=task_id, method=method):
+                        kwargs = {"json": {"title": "changed", "done": True}} if method == "PUT" else {}
+                        with patch.object(main, "get_connection") as connection:
+                            response = client.request(method, url, **kwargs)
+                            self.assertEqual(response.status_code, 400)
+                            connection.assert_not_called()
+        self.assertEqual(self.client.get("/tasks").json(), before)
+
+    def test_valid_but_missing_task_id_returns_404(self):
+        main.init_db()
+        url = f"/tasks/{2**63 - 1}"
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.put(url, json={"title": "missing", "done": False}).status_code, 404)
+        self.assertEqual(self.client.delete(url).status_code, 404)
+
+    def test_out_of_range_sqlite_integer_is_a_client_error(self):
+        main.init_db()
+        with TestClient(main.app, raise_server_exceptions=False) as client:
+            url = f"/tasks/{2**63}"
+            self.assertEqual(client.get(url).status_code, 400)
+            self.assertEqual(client.put(url, json={"title": "changed", "done": True}).status_code, 400)
+            self.assertEqual(client.delete(url).status_code, 400)

@@ -2,7 +2,7 @@
 
 Proyek BE-07 selama magang Backend AI Engineering di FlyRank AI menggabungkan dua fungsi. Pengguna bisa membuat, membaca, mengubah, dan menghapus tugas di SQLite. Melalui rute lain, pengguna dapat meminta AI mengelompokkan pesan bantuan.
 
-FastAPI menerima permintaan, lalu Pydantic memeriksa data. Jika tugas tidak ditemukan, API mengembalikan pesan kesalahan.
+FastAPI menerima permintaan, lalu Pydantic memeriksa data. Jika tugas tidak ditemukan, API mengembalikan HTTP 404. Untuk GET, PUT, dan DELETE pada `/tasks/{task_id}`, ID harus berupa bilangan bulat positif hingga 9.223.372.036.854.775.807 (batas SQLite INTEGER); ID di luar rentang atau bukan bilangan bulat menghasilkan HTTP 400 sebelum kueri basis data.
 
 ## Menguji `POST /ai/classify`
 
